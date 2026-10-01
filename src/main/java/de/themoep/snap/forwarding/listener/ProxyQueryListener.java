@@ -19,12 +19,24 @@ package de.themoep.snap.forwarding.listener;
  */
 
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.proxy.server.QueryResponse;
 import de.themoep.snap.Snap;
 import io.github.waterfallmc.waterfall.QueryResult;
 import io.github.waterfallmc.waterfall.event.ProxyQueryEvent;
 
 import java.util.ArrayList;
+import java.util.List;
 
+/**
+ * Velocity 4.x rewrote the query API: ProxyQueryEvent now carries
+ * (QueryType, InetAddress, QueryResponse) where QueryResponse is immutable.
+ * We rebuild it via toBuilder() after letting Bungee/Waterfall plugins mutate
+ * the embedded QueryResult.
+ *
+ * <p>The legacy code was correct except for the type name: it used
+ * {@code net.md_5.bungee.api.event.QueryResponse} which does not exist in
+ * waterfall-api; the real type is {@link QueryResult}.</p>
+ */
 public class ProxyQueryListener extends ForwardingListener {
 
     public ProxyQueryListener(Snap snap) {
@@ -33,32 +45,48 @@ public class ProxyQueryListener extends ForwardingListener {
 
     @Subscribe
     public void on(com.velocitypowered.api.event.query.ProxyQueryEvent event) {
-        QueryResult r = snap.getBungeeAdapter().getPluginManager().callEvent(new ProxyQueryEvent(
-                snap.getBungeeAdapter().getProxy().getListener(),
-                new QueryResult(
-                        event.getResponse().getHostname(),
-                        "SMP",
-                        event.getResponse().getMap(),
-                        event.getResponse().getCurrentPlayers(),
-                        event.getResponse().getMaxPlayers(),
-                        event.getResponse().getProxyPort(),
-                        event.getResponse().getProxyHost(),
-                        "MINECRAFT",
-                        new ArrayList<>(event.getResponse().getPlayers()),
-                        event.getResponse().getGameVersion()
-                )
-        )).getResult();
+        QueryResponse velocityResponse = event.getResponse();
 
-        event.setResponse(event.getResponse().toBuilder()
-                .hostname(r.getMotd())
-                //.gameType(r.getGameType()) // TODO: Not supported
-                .map(r.getWorldName())
-                .currentPlayers(r.getOnlinePlayers())
-                .maxPlayers(r.getMaxPlayers())
-                .proxyPort(r.getPort())
-                .proxyHost(r.getAddress())
-                .players(r.getPlayers())
-                .gameVersion(r.getVersion())
-                .build());
+        // QueryResult only exposes a 10-arg constructor (no no-arg, no setPlayers
+        // since players is final). Build a fully-populated input, let Bungee/
+        // Waterfall plugins mutate the output, then rebuild a Velocity
+        // QueryResponse from the mutated result.
+        QueryResult bungeeInput = new QueryResult(
+                velocityResponse.getHostname(),
+                "SMP",
+                velocityResponse.getMap(),
+                velocityResponse.getCurrentPlayers(),
+                velocityResponse.getMaxPlayers(),
+                velocityResponse.getProxyPort(),
+                velocityResponse.getProxyHost(),
+                "",
+                new ArrayList<>(velocityResponse.getPlayers()),
+                velocityResponse.getGameVersion()
+        );
+
+        QueryResult bungeeOutput = snap.getBungeeAdapter()
+                .getPluginManager()
+                .callEvent(new ProxyQueryEvent(
+                        snap.getBungeeAdapter().getProxy().getListener(),
+                        bungeeInput
+                ))
+                .getResult();
+
+        List<String> players = bungeeOutput.getPlayers() == null
+                ? new ArrayList<>()
+                : bungeeOutput.getPlayers();
+
+        QueryResponse updated = velocityResponse.toBuilder()
+                .hostname(bungeeOutput.getMotd())
+                .map(bungeeOutput.getWorldName())
+                .currentPlayers(bungeeOutput.getOnlinePlayers())
+                .maxPlayers(bungeeOutput.getMaxPlayers())
+                .proxyPort(bungeeOutput.getPort())
+                .proxyHost(bungeeOutput.getAddress())
+                .players(players)
+                .gameVersion(bungeeOutput.getVersion())
+                .build();
+
+        event.setResponse(updated);
     }
 }

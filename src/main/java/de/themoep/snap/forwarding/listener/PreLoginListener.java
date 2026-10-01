@@ -24,7 +24,6 @@ import com.velocitypowered.api.network.HandshakeIntent;
 import com.velocitypowered.api.proxy.LoginPhaseConnection;
 import de.themoep.snap.Snap;
 import de.themoep.snap.SnapUtils;
-import net.kyori.adventure.text.serializer.bungeecord.BungeeComponentSerializer;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.config.ListenerInfo;
@@ -138,7 +137,7 @@ public class PreLoginListener extends ForwardingListener {
 
             @Override
             public void disconnect(BaseComponent... reason) {
-                event.setResult(com.velocitypowered.api.event.connection.PreLoginEvent.PreLoginComponentResult.denied(BungeeComponentSerializer.get().deserialize(reason)));
+                event.setResult(com.velocitypowered.api.event.connection.PreLoginEvent.PreLoginComponentResult.denied(SnapUtils.convertComponent(reason)));
             }
 
             @Override
@@ -170,7 +169,7 @@ public class PreLoginListener extends ForwardingListener {
         }, (e, t) -> {
             if (e.isCancelled()) {
                 event.setResult(com.velocitypowered.api.event.connection.PreLoginEvent.PreLoginComponentResult.denied(
-                        BungeeComponentSerializer.get().deserialize(e .getCancelReasonComponents())));
+                        SnapUtils.convertComponent(e .getCancelReasonComponents())));
             }
             if (t != null) {
                 continuation.resumeWithException(t);

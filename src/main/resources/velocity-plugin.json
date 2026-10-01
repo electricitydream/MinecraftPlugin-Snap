@@ -1,7 +1,7 @@
 {
   "id": "snap",
   "name": "Snap",
-  "version": "${minecraft.plugin.version}",
+  "version": "@plugin.version@",
   "main": "de.themoep.snap.Snap",
-  "authors": ["Phoenix616", "tush2912"]
+  "authors": [@plugin.authors@]
 }

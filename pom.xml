@@ -13,8 +13,16 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.target>21</maven.compiler.target>
         <maven.compiler.source>21</maven.compiler.source>
-        <build.number>${buildNumber}</build.number>
-        <minecraft.plugin.version>${project.version} ${buildDescription}</minecraft.plugin.version>
+        <!-- Asia/Shanghai (CST) for the build-date filename; keeps date deterministic
+             regardless of who runs the build (matching MultiLogin convention). -->
+        <maven.build.timestamp.format>yyyyMMdd</maven.build.timestamp.format>
+        <user.timezone>Asia/Shanghai</user.timezone>
+        <build.date>${maven.build.timestamp}</build.date>
+        <!-- Custom plugin identity that ships in velocity-plugin.json. The literal
+             string "NekoVersion" intentionally fails SemVersion parsing and is a
+             signature of Neko-built Velocity plugins (matches MultiLogin). -->
+        <plugin.version>NekoVersion</plugin.version>
+        <plugin.authors>"DC-Claw", "MengNiang"</plugin.authors>
     </properties>
 
     <repositories>
@@ -28,8 +36,9 @@
         <dependency>
             <groupId>com.velocitypowered</groupId>
             <artifactId>velocity-api</artifactId>
-            <version>3.5.0-SNAPSHOT</version>
-            <scope>provided</scope>
+            <version>4.2.1-SNAPSHOT</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/../Velocity/archive/velocity-api-4.2.1-SNAPSHOT.jar</systemPath>
         </dependency>
         <dependency>
             <groupId>io.github.waterfallmc</groupId>
@@ -70,6 +79,65 @@
             <scope>compile</scope>
         </dependency>
 
+        <!-- Velocity 4.x API transitives that the system-scoped jar no longer
+             pulls in automatically. The original 3.5.0-SNAPSHOT was a published
+             artifact with proper transitive metadata; 4.2.1-SNAPSHOT we ship
+             from the local archive as system scope so we must declare the
+             declared-API jars ourselves (guice, configurate4, adventure stack). -->
+        <dependency>
+            <groupId>com.google.inject</groupId>
+            <artifactId>guice</artifactId>
+            <version>7.0.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.spongepowered</groupId>
+            <artifactId>configurate-hocon</artifactId>
+            <version>4.1.2</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.spongepowered</groupId>
+            <artifactId>configurate-core</artifactId>
+            <version>4.1.2</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Adventure 5.x is what velocity-api 4.2.1 was compiled against
+             (PlayerHeadObjectContents lives there). The transitive from
+             adventure-platform-bungeecord 4.3.0 still pulls 4.17.0 which is
+             too old, so we have to pin the whole stack explicitly. -->
+        <dependency>
+            <groupId>net.kyori</groupId>
+            <artifactId>adventure-api</artifactId>
+            <version>5.2.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.kyori</groupId>
+            <artifactId>adventure-text-serializer-gson</artifactId>
+            <version>5.2.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.kyori</groupId>
+            <artifactId>adventure-text-serializer-legacy</artifactId>
+            <version>5.2.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.kyori</groupId>
+            <artifactId>adventure-text-serializer-plain</artifactId>
+            <version>5.2.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.kyori</groupId>
+            <artifactId>adventure-text-serializer-json-legacy-impl</artifactId>
+            <version>5.2.0</version>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- Proxy dependencies that plugins might expect -->
         <dependency>
             <groupId>net.sf.jopt-simple</groupId>
@@ -85,36 +153,8 @@
         </dependency>
     </dependencies>
 
-    <profiles>
-        <profile>
-            <id>static_build_number</id>
-            <activation>
-                <property>
-                    <name>!env.BUILD_NUMBER</name>
-                </property>
-            </activation>
-            <properties>
-                <buildNumber>0</buildNumber>
-                <buildDescription>(compiled at ${maven.build.timestamp})</buildDescription>
-            </properties>
-        </profile>
-        <profile>
-            <id>dynamic_build_number</id>
-            <activation>
-                <property>
-                    <name>env.BUILD_NUMBER</name>
-                </property>
-            </activation>
-            <properties>
-                <buildNumber>${env.BUILD_NUMBER}</buildNumber>
-                <buildDescription>(build ${env.BUILD_NUMBER})</buildDescription>
-            </properties>
-        </profile>
-    </profiles>
-
-
     <build>
-        <finalName>${project.name}</finalName>
+        <finalName>Snap-Velocity-Build_${build.date}</finalName>
         <resources>
             <resource>
                 <filtering>true</filtering>
@@ -146,6 +186,17 @@
                         <goals>
                             <goal>shade</goal>
                         </goals>
+                        <configuration>
+                            <filters>
+                                <filter>
+                                    <artifact>net.kyori:adventure-text-serializer-bungeecord</artifact>
+                                    <excludes>
+                                        <exclude>**/BungeeComponentSerializer*</exclude>
+                                        <exclude>**/GsonInjections*</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

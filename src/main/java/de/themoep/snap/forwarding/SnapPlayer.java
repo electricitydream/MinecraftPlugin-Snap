@@ -24,10 +24,12 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.util.ModInfo;
 import de.themoep.snap.Snap;
 import de.themoep.snap.SnapUtils;
-import net.kyori.adventure.audience.MessageType;
+import net.kyori.adventure.chat.ChatType;
+import net.kyori.adventure.chat.SignedMessage;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.key.InvalidKeyException;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.md_5.bungee.api.Callback;
 import net.md_5.bungee.api.ChatMessageType;
@@ -185,7 +187,8 @@ public class SnapPlayer extends SnapCommandSender implements ProxiedPlayer {
         if (position == ChatMessageType.ACTION_BAR) {
             player.sendActionBar(SnapUtils.convertComponent(message));
         } else {
-            player.sendMessage(SnapUtils.convertComponent(message), SnapUtils.convertEnum(position, MessageType.SYSTEM));
+            ChatType chatType = position == ChatMessageType.SYSTEM ? ChatType.SAY_COMMAND : ChatType.CHAT;
+            player.sendMessage(SnapUtils.convertComponent(message), chatType.bind(SnapUtils.convertComponent(message)));
         }
     }
 
@@ -196,12 +199,16 @@ public class SnapPlayer extends SnapCommandSender implements ProxiedPlayer {
 
     @Override
     public void sendMessage(UUID uuid, BaseComponent... message) {
-        player.sendMessage(Identity.identity(uuid), SnapUtils.convertComponent(message));
+        Component component = SnapUtils.convertComponent(message);
+        // Adventure 5 removed Audience.sendMessage(Identity, Component);
+        // route the same intent through SignedMessage.system + ChatType.CHAT.bind.
+        player.sendMessage(SignedMessage.system(uuid.toString(), component), ChatType.CHAT.bind(component));
     }
 
     @Override
     public void sendMessage(UUID uuid, BaseComponent message) {
-        player.sendMessage(Identity.identity(uuid), SnapUtils.convertComponent(message));
+        Component component = SnapUtils.convertComponent(message);
+        player.sendMessage(SignedMessage.system(uuid.toString(), component), ChatType.CHAT.bind(component));
     }
 
     @Override

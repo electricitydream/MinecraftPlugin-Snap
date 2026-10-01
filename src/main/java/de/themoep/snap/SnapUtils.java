@@ -18,6 +18,7 @@ package de.themoep.snap;
  * License along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import com.google.gson.JsonElement;
 import com.velocitypowered.api.proxy.messages.ChannelIdentifier;
 import com.velocitypowered.api.proxy.messages.LegacyChannelIdentifier;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
@@ -26,13 +27,14 @@ import com.velocitypowered.api.proxy.server.ServerPing.SamplePlayer;
 import com.velocitypowered.api.proxy.server.ServerPing.Version;
 import com.velocitypowered.api.util.ModInfo;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.bungeecord.BungeeComponentSerializer;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.md_5.bungee.api.Favicon;
 import net.md_5.bungee.api.ServerPing;
 import net.md_5.bungee.api.chat.BaseComponent;
 import net.md_5.bungee.api.chat.ComponentBuilder;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.api.scheduler.ScheduledTask;
+import net.md_5.bungee.chat.ComponentSerializer;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -55,12 +57,36 @@ public class SnapUtils {
         }
     }
 
+    /**
+     * Bridge between Bungee {@link BaseComponent} and Adventure {@link Component}.
+     *
+     * <p>Adventure 5.x removed {@code BungeeComponentSerializer} which the old
+     * code relied on. The replacement is to bounce through Mojang's JSON chat
+     * format: GsonComponentSerializer (Adventure) ↔ {@link ComponentSerializer}
+     * (Bungee's Mojang-format serializer). This preserves colour, hover and
+     * click events instead of dropping them to plain text.</p>
+     */
     public static BaseComponent[] convertComponent(Component component) {
-        return component == null ? new ComponentBuilder().create() : BungeeComponentSerializer.get().serialize(component);
+        if (component == null) {
+            return new ComponentBuilder().create();
+        }
+        JsonElement tree = GsonComponentSerializer.gson().serializeToTree(component);
+        return new BaseComponent[]{ComponentSerializer.deserialize(tree)};
     }
 
     public static Component convertComponent(BaseComponent... components) {
-        return components == null ? Component.empty() : BungeeComponentSerializer.get().deserialize(components);
+        if (components == null || components.length == 0) {
+            return Component.empty();
+        }
+        // BaseComponent[] has no public constructor on ComponentBuilder, so build
+        // an empty one and append each part. The resulting BaseComponent carries
+        // them as extras, which serializes back to the same JSON shape.
+        ComponentBuilder builder = new ComponentBuilder();
+        for (BaseComponent part : components) {
+            builder.append(part);
+        }
+        JsonElement tree = ComponentSerializer.toJson(builder.build());
+        return GsonComponentSerializer.gson().deserializeFromTree(tree);
     }
 
     public static ServerPing convertPing(com.velocitypowered.api.proxy.server.ServerPing vPing) {
@@ -110,7 +136,8 @@ public class SnapUtils {
         return new ScheduledTask() {
             @Override
             public int getId() {
-                return vTask.hashCode();
+                // Velocity 4 removed ScheduledTask.getId(); use a stable hash
+                return System.identityHashCode(vTask);
             }
 
             @Override

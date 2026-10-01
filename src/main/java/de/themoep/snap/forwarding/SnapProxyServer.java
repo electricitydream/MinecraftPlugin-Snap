@@ -60,6 +60,8 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 public class SnapProxyServer extends ProxyServer {
+    private static SnapProxyServer instance;
+
     private final Snap snap;
 
     private String statsId;
@@ -159,6 +161,14 @@ public class SnapProxyServer extends ProxyServer {
             e.printStackTrace();
             fIdentifierMap = null;
         }
+        // Expose the singleton so net.md_5.bungee.BungeeCord (the main-class
+        // shim) can forward its method calls to us. Bungee plugins that bypass
+        // the API and reach for BungeeCord.getInstance() will hit this proxy.
+        instance = this;
+    }
+
+    public static SnapProxyServer getInstance() {
+        return instance;
     }
 
     public ListenerInfo getListener() {
@@ -271,7 +281,35 @@ public class SnapProxyServer extends ProxyServer {
 
     @Override
     public Collection<String> getChannels() {
-        // TODO: Non-reflection way to access registered channels
+        // Velocity 4's VelocityChannelRegistrar still has the identifierMap field
+        // but it also exposes getLegacyChannelIds()/getModernChannelIds(); prefer
+        // the public API and fall back to reflection for older / custom impls.
+        try {
+            com.velocitypowered.api.proxy.messages.ChannelRegistrar registrar = snap.getProxy().getChannelRegistrar();
+            java.util.Collection<com.velocitypowered.api.proxy.messages.ChannelIdentifier> ids = new java.util.HashSet<>();
+            try {
+                ids.addAll((java.util.Collection<? extends com.velocitypowered.api.proxy.messages.ChannelIdentifier>) registrar.getClass()
+                        .getMethod("getModernChannelIds").invoke(registrar));
+            } catch (NoSuchMethodException ignored) {
+            }
+            try {
+                ids.addAll((java.util.Collection<? extends com.velocitypowered.api.proxy.messages.ChannelIdentifier>) registrar.getClass()
+                        .getMethod("getLegacyChannelIds").invoke(registrar));
+            } catch (NoSuchMethodException ignored) {
+            }
+            if (!ids.isEmpty()) {
+                java.util.Set<String> names = new java.util.HashSet<>();
+                for (com.velocitypowered.api.proxy.messages.ChannelIdentifier id : ids) {
+                    String full = id.getId();
+                    if (full != null) names.add(full);
+                }
+                if (!names.isEmpty()) {
+                    return java.util.Collections.unmodifiableSet(names);
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            // Fall through to legacy reflection
+        }
         if (fIdentifierMap != null) {
             try {
                 Map<String, ChannelIdentifier> identifierMap = (Map<String, ChannelIdentifier>) fIdentifierMap.get(snap.getProxy().getChannelRegistrar());
