@@ -22,7 +22,7 @@
              string "NekoVersion" intentionally fails SemVersion parsing and is a
              signature of Neko-built Velocity plugins (matches MultiLogin). -->
         <plugin.version>NekoVersion</plugin.version>
-        <plugin.authors>"DC-Claw", "MengNiang"</plugin.authors>
+        <plugin.authors>"MengNiang", "DC-Claw"</plugin.authors>
     </properties>
 
     <repositories>
